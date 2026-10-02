@@ -31,7 +31,7 @@ ORDER=(
     red-forest.fs
     boku-city.fs
     ricky.fs
-    hello-kitty-dancefloor.fs
+    dancing-cats.fs
     grime-signal.fs
 )
 
@@ -47,7 +47,7 @@ label_for() {
         red-forest.fs) printf 'Red Forest';;
         boku-city.fs) printf 'Boku City';;
         ricky.fs) printf 'Ricky';;
-        hello-kitty-dancefloor.fs) printf 'Hello Kitty Dancefloor';;
+        dancing-cats.fs) printf 'Dancing Cats';;
         grime-signal.fs) printf 'Grime Signal';;
         *) basename "$1" .fs | sed 's/-/ /g; s/\b\(.\)/\u\1/g';;
     esac

@@ -72,8 +72,9 @@ check-runtime-deps:
 	check_required xrandr "X11 RandR tools"; \
 	check_feature import "ImageMagick import" "game-mode raster capture"; \
 	check_feature convert "ImageMagick convert" "game-mode raster processing"; \
-	check_feature xdotool "xdotool" "game/fullscreen detection"; \
-	check_feature wmctrl "wmctrl" "floating Whisker helper"; \
+	check_required xprop "xprop"; \
+	check_required xdotool "xdotool"; \
+	check_required wmctrl "wmctrl"; \
 	check_feature mpv "mpv" "local video and RTSP backgrounds"; \
 	check_optional vlc "VLC experimental media backend"; \
 	check_optional glxinfo "OpenGL capability reporting (mesa-utils)"; \

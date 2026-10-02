@@ -11,16 +11,16 @@ const float PI = 3.14159265359;
 
 float hash(vec2 p){return fract(sin(dot(p,vec2(91.7,171.3)))*43758.5453);}
 float lineDistance(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/max(dot(ba,ba),1e-5),0.0,1.0));}
-float neonLine(vec2 p,vec2 a,vec2 b,float core,float halo){float d=lineDistance(p,a,b);return exp(-d*core)+0.22*exp(-d*halo);}
+float neonLine(vec2 p,vec2 a,vec2 b,float core,float halo){float d=lineDistance(p,a,b);return smoothstep(0.009,0.0,d);}
 
 float laserStroke(vec2 p,vec2 a,vec2 b,float order,float scan){
     vec2 pa=p-a,ba=b-a;float den=max(dot(ba,ba),1e-5);float h=clamp(dot(pa,ba)/den,0.0,1.0);float d=length(pa-ba*h);
     float seg=fract(h*9.0+order*3.1);float gate=smoothstep(0.05,0.13,seg)*(1.0-smoothstep(0.72,0.90,seg));
     float head=exp(-abs(fract(scan-order)-h)*25.0);
-    return (exp(-d*330.0)+0.13*exp(-d*50.0))*(0.25+0.75*gate+1.1*head);
+    return (smoothstep(0.009,0.0,d))*(0.25+0.75*gate+1.1*head);
 }
 float segmentedEllipse(vec2 p,vec2 c,vec2 r,float order,float scan){
-    vec2 q=(p-c)/r;float rr=length(q);float ring=exp(-abs(rr-1.0)*110.0);float a=atan(q.y,q.x)/(2.0*PI)+0.5;
+    vec2 q=(p-c)/r;float rr=length(q);float ring=smoothstep(0.014,0.0,abs(rr-1.0));float a=atan(q.y,q.x)/(2.0*PI)+0.5;
     float seg=fract(a*13.0+order*3.4);float gate=smoothstep(0.05,0.12,seg)*(1.0-smoothstep(0.72,0.90,seg));
     float head=exp(-abs(fract(scan-order)-a)*23.0);return ring*(0.24+0.76*gate+1.0*head);
 }
@@ -99,11 +99,11 @@ void main(){
 
     float centerGlow=exp(-dot(uv*vec2(0.72,1.05),uv*vec2(0.72,1.05))*2.35);
     col+=centerGlow*vec3(0.055,0.006,0.095);
-    col+=exp(-abs(uv.y-horizonY)*34.0)*vec3(0.20,0.006,0.26);
-    col+=exp(-abs(uv.y-horizonY)*125.0)*vec3(0.62,0.025,0.58);
+    col+=exp(-abs(uv.y-horizonY)*34.0)*vec3(0.08,0.003,0.10);
+    col+=exp(-abs(uv.y-horizonY)*125.0)*vec3(0.20,0.008,0.18);
 
     // Faster crossing canopy, retaining cyan only as environmental contrast.
-    for(int i=0;i<10;i++){
+    for(int i=0;i<4;i++){
         float fi=float(i);
         float phase=t*(2.10+0.055*fi)+fi*0.63;
         float side=mod(fi,2.0)<1.0?-1.0:1.0;
@@ -116,7 +116,7 @@ void main(){
 
     // More atmospheric symbols: six atlas glyphs plus procedural +, X,
     // diamond and ring marks. They move faster but remain behind the dancers.
-    for(int i=0;i<18;i++){
+    for(int i=0;i<6;i++){
         float fi=float(i);
         vec2 gp=vec2(mod(-1.35+fi*0.31-t*(0.16+0.018*mod(fi,4.0)),2.70)-1.35,0.27+fract(fi*0.417)*0.40);
         int kind=clamp(int(floor(hash(vec2(fi,7.0))*6.0)),0,5);
@@ -124,7 +124,7 @@ void main(){
         vec3 gc=mod(fi,4.0)==1.0?vec3(0.20,0.34,1.0):vec3(1.0,0.03,0.60);
         col+=g*gc*1.65;
     }
-    for(int i=0;i<12;i++){
+    for(int i=0;i<3;i++){
         float fi=float(i);
         vec2 sp=vec2(mod(1.35-fi*0.47+t*(0.12+0.02*mod(fi,3.0)),2.70)-1.35,0.31+fract(fi*0.283)*0.33);
         int kind=int(mod(fi,4.0));
@@ -153,7 +153,7 @@ void main(){
     // Choreographed riverdance line. Motion is step/hold/step rather than a
     // conveyor belt: all dancers advance on one shared clock, odd/even cats
     // mirror their bounce, and rotation uses a clean alternating formation.
-    const int CAT_COUNT=8;
+    const int CAT_COUNT=6;
     float processionSpan=aspect+0.95;
     float spacing=processionSpan/float(CAT_COUNT);
     float walkClock=t*3.0;
@@ -187,12 +187,12 @@ void main(){
         // Cats stay pink. Environmental cyan remains confined to lasers/glyphs.
         col+=k*vec3(0.22,0.006,0.44)*0.52;
         col+=k*vec3(1.00,0.018,0.58)*0.84;
-        col+=smoothstep(0.90,1.82,k)*vec3(1.0,0.62,0.95)*0.30;
+        col+=smoothstep(0.90,1.82,k)*vec3(1.0,0.62,0.95)*0.06;
     }
 
     float vignette=smoothstep(1.2,0.25,length(uv*vec2(0.72,0.95)));
     col*=0.72+0.28*vignette;
-    col*=0.95+0.05*sin(t*4.8);
+    col*=.99;
     float f=clamp(fade,0.0,1.0);
     col=mix(vec3(fadeTarget),col,f);
     finalColor=vec4(clamp(col,0.0,1.0),1.0);

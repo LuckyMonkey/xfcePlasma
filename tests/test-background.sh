@@ -79,6 +79,11 @@ if "$background" run; then
   exit 1
 fi
 grep -qx -- '--wid 0x123abc' "$RENDERER_LOG"
+grep -q -- '-fdt' "$XWINWRAP_LOG"
+if grep -Eq '(^|[[:space:]])-ov([[:space:]]|$)' "$XWINWRAP_LOG"; then
+  printf 'xwinwrap must remain a managed root sibling, not an override-redirect child\n' >&2
+  exit 1
+fi
 grep -qx 'type=shader' "$XDG_RUNTIME_DIR/xfce-plasma/backend.state"
 grep -qx 'backend=raylib' "$XDG_RUNTIME_DIR/xfce-plasma/backend.state"
 grep -qx 'window_id=0x123abc' "$XDG_RUNTIME_DIR/xfce-plasma/backend.state"

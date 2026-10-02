@@ -45,8 +45,8 @@ Picom + transparent xfdesktop
 Picom supplies X11 compositing and window effects while XFWM remains the window
 manager. xwinwrap owns the desktop-sized renderer window. The patched
 xfdesktop supplies a transparent, interactive desktop icon layer. Game mode
-hands off to a dark, desaturated static XFCE wallpaper before stopping the
-animated components, then fades the raster to black as animation returns.
+hands off to a dark, desaturated capture before stopping animated components,
+then fades that capture away over the rebuilt animation and icon stack.
 
 ## Repository layout
 
@@ -92,12 +92,11 @@ Required runtime capabilities:
 - an XFCE X11 session with `xfconf-query` and `xrandr`
 - a systemd user manager
 - xwinwrap
+- `xdotool`, `xprop`, and `wmctrl` for stable wallpaper/icon stacking
 
 Feature-specific tools:
 
 - ImageMagick `import` and `convert` for the game-mode raster handoff
-- `xdotool` for fullscreen/game detection
-- `wmctrl` for the floating Whisker helper
 
 Optional media tools:
 
@@ -143,6 +142,23 @@ Both binaries report the single version from `VERSION`:
 
 ```bash
 build/xfce-plasma-renderer --version
+
+Shader developer capture
+
+The production renderer can capture deterministic frames without touching the desktop:
+
+```sh
+bin/xfce-plasma-render-shader grime-signal --time 12 --size 1280x720 --output /tmp/grime.png
+bin/xfce-plasma-render-shader --gallery --output-dir /tmp/xfce-gallery-renders
+bin/xfce-plasma-render-shader-frames ricky --output-dir /tmp/ricky-frames
+bin/xfce-plasma-render-shader grime-signal --benchmark 10 --json
+make thumbnails # explicitly refreshes committed gallery thumbnails
+```
+
+Capture defaults to 320x180 and time 0. `--update-thumbnails` is required before
+the capture tool writes repository thumbnails. Benchmark timing is CPU wall-clock
+time around the rendered frame and swap path; startup and a 30-frame warmup are
+excluded.
 build/xfce-plasma-settings-ui --version
 ```
 
@@ -260,8 +276,8 @@ The common background lifecycle is `start`, `stop`, `restart`, `pause`,
 background service for upgrade compatibility; it is no longer tied to one
 shader implementation.
 
-The featured classic source is Plasma. Upgrades preserve the
-user's current selection rather than silently changing it.
+The featured classic source is Plasma. Upgrades and renderer restarts preserve
+the user's current shader selection rather than silently changing it.
 
 Default shortcuts:
 
@@ -325,9 +341,10 @@ Game detection patterns are stored in:
 
 When a match starts, the guard captures the animated desktop, reduces
 saturation and brightness, assigns per-monitor static XFCE wallpapers, then
-stops animation and project Picom. When the match exits, the raster fades to
-black and the previous wallpaper/compositor state and full-color animation
-return. Only components active before the handoff are restored.
+stops animation and project Picom. When the match exits, a temporary full-desktop
+overlay holds the captured raster while the wallpaper and icon stack rebuild.
+The overlay fades away to the selected shader at a new phase. Only components
+active before the handoff are restored.
 
 ## Diagnostics
 

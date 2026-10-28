@@ -5,10 +5,15 @@ STATE_DIR=${GAME_MODE_RASTER_STATE_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/x
 FRAME_DIR=$STATE_DIR/frames
 PROPERTY_STATE=$STATE_DIR/wallpaper-properties.tsv
 TRANSPARENT_STATE=$STATE_DIR/transparent-background
+OVERLAY_IMAGE=$FRAME_DIR/overlay.png
+OVERLAY_STATE=$STATE_DIR/overlay.state
 WINDOW_NAME=${WALLPAPER_WINDOW_NAME:-^(xfcePlasma Background|Tie Dye GPU Wallpaper)$}
 BACKGROUND_STATE=${XFCE_PLASMA_BACKEND_STATE_FILE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/xfce-plasma/backend.state}
 FADE_STEPS=${GAME_MODE_FADE_STEPS:-5}
 FADE_DELAY=${GAME_MODE_FADE_DELAY:-0.08}
+OVERLAY_STEPS=${GAME_MODE_OVERLAY_STEPS:-12}
+OVERLAY_DELAY=${GAME_MODE_OVERLAY_DELAY:-0.06}
+MPV=${GAME_MODE_MPV:-$(command -v mpv 2>/dev/null || true)}
 
 require_tools() {
     local tool
@@ -38,8 +43,8 @@ set_monitor_image() {
 capture_frame() {
     require_tools
     local window full output geometry width rest height offsets x y image property value
-    window=$(awk -F= '$1 == "window_id" { print $2; exit }' "$BACKGROUND_STATE" 2>/dev/null || true)
-    if [ -z "$window" ]; then window=$(xdotool search --name "$WINDOW_NAME" 2>/dev/null | tail -n 1); fi
+    window=$(xdotool search --name "$WINDOW_NAME" 2>/dev/null | tail -n 1)
+    if [ -z "$window" ]; then window=$(awk -F= '$1 == "window_id" { print $2; exit }' "$BACKGROUND_STATE" 2>/dev/null || true); fi
     [ -n "$window" ] || { printf 'Animated wallpaper window not found\n' >&2; return 1; }
     mkdir -p "$FRAME_DIR"
     chmod 700 "$STATE_DIR" "$FRAME_DIR"
@@ -48,13 +53,13 @@ capture_frame() {
     full=$FRAME_DIR/full.png
     import -silent -window "$window" "$full"
     [ -s "$full" ] || { printf 'Wallpaper capture failed\n' >&2; return 1; }
+    convert "$full" -modulate 45,28,100 -fill '#210007' -colorize 18 "$OVERLAY_IMAGE"
 
     while IFS=$'\t' read -r output geometry; do
         width=${geometry%%x*}; rest=${geometry#*x}; height=${rest%%+*}
         offsets=${rest#*+}; x=${offsets%%+*}; y=${offsets#*+}
         image=$FRAME_DIR/${output}.png
-        convert "$full" -crop "${width}x${height}+${x}+${y}" +repage \
-            -modulate 45,28,100 -fill '#210007' -colorize 18 "$image"
+        convert "$OVERLAY_IMAGE" -crop "${width}x${height}+${x}+${y}" +repage "$image"
         set_monitor_image "$output" "$image"
     done < <(xrandr --query | awk '/ connected/ { for (i=3; i<=NF; i++) if ($i ~ /^[0-9]+x[0-9]+\+[0-9]+\+[0-9]+/) { print $1 "\t" $i; break } }')
 
@@ -70,7 +75,7 @@ fade_to_black() {
     while [ "$step" -le "$FADE_STEPS" ]; do
         percent=$((step * 100 / FADE_STEPS))
         for source in "$FRAME_DIR"/*.png; do
-            [ "${source##*/}" != full.png ] || continue
+            case "${source##*/}" in full.png|overlay.png) continue;; esac
             output=${source##*/}; output=${output%.png}
             faded=$FRAME_DIR/${output}-fade.png
             convert "$source" -fill black -colorize "$percent" "$faded"
@@ -80,6 +85,56 @@ fade_to_black() {
         sleep "$FADE_DELAY"
         step=$((step + 1))
     done
+}
+
+overlay_state_value() {
+    local key=$1
+    awk -F= -v key="$key" '$1 == key { print $2; exit }' "$OVERLAY_STATE" 2>/dev/null || true
+}
+
+stop_overlay() {
+    local pid cmdline
+    pid=$(overlay_state_value pid)
+    case "$pid" in ''|*[!0-9]*) return 0;; esac
+    if [ -r "/proc/$pid/cmdline" ]; then
+        cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline")
+        case "$cmdline" in *mpv*"$OVERLAY_IMAGE"*) kill "$pid" 2>/dev/null || true;; esac
+    fi
+    rm -f -- "$OVERLAY_STATE"
+}
+
+start_overlay() {
+    local pid window= attempt=0 width height
+    [ -s "$OVERLAY_IMAGE" ] || return 1
+    [ -n "$MPV" ] && [ -x "$MPV" ] || return 1
+    read -r width height < <(xrandr --current | awk '/^Screen 0:/ { gsub(/,/, "", $10); print $8, $10 }')
+    stop_overlay
+    "$MPV" --no-config --really-quiet --no-audio --no-input-default-bindings --input-cursor=no --loop-file=inf --image-display-duration=inf --keep-open=always --force-window=immediate --no-border --ontop --geometry="${width}x${height}+0+0" --no-keepaspect-window -- "$OVERLAY_IMAGE" >/dev/null 2>&1 &
+    pid=$!
+    while [ "$attempt" -lt 30 ]; do
+        window=$(xdotool search --pid "$pid" 2>/dev/null | tail -n 1 || true)
+        [ -n "$window" ] && break
+        sleep 0.05
+        attempt=$((attempt + 1))
+    done
+    if [ -z "$window" ]; then kill "$pid" 2>/dev/null || true; return 1; fi
+    xdotool windowmove "$window" 0 0 windowsize "$window" "$width" "$height"
+    printf 'pid=%s\nwindow=%s\n' "$pid" "$window" > "$OVERLAY_STATE"
+    printf '%s\n' "$window"
+}
+
+fade_overlay() {
+    local window step opacity
+    window=$(overlay_state_value window)
+    [ -n "$window" ] || return 1
+    step=$OVERLAY_STEPS
+    while [ "$step" -ge 0 ]; do
+        opacity=$((step * 4294967295 / OVERLAY_STEPS))
+        xprop -id "$window" -f _NET_WM_WINDOW_OPACITY 32c -set _NET_WM_WINDOW_OPACITY "$opacity" >/dev/null 2>&1 || break
+        sleep "$OVERLAY_DELAY"
+        step=$((step - 1))
+    done
+    stop_overlay
 }
 
 restore_properties() {
@@ -94,6 +149,7 @@ restore_properties() {
 }
 
 clear_state() {
+    stop_overlay
     [ -d "$STATE_DIR" ] || return 0
     find "$STATE_DIR" -mindepth 1 -maxdepth 2 -type f -delete
     rmdir "$FRAME_DIR" "$STATE_DIR" 2>/dev/null || true
@@ -103,8 +159,11 @@ case "${1:-status}" in
     capture) capture_frame;;
     fade) fade_to_black;;
     restore) restore_properties; clear_state;;
+    restore-properties) restore_properties;;
     fade-restore) fade_to_black; restore_properties; clear_state;;
+    overlay-start) start_overlay;;
+    overlay-fade) fade_overlay;;
     status) if [ -s "$PROPERTY_STATE" ]; then printf 'captured\n'; else printf 'idle\n'; fi;;
     clear) clear_state;;
-    *) printf 'usage: %s [capture|fade|restore|fade-restore|status|clear]\n' "${0##*/}" >&2; exit 2;;
+    *) printf 'usage: %s [capture|fade|restore|restore-properties|fade-restore|overlay-start|overlay-fade|status|clear]\n' "${0##*/}" >&2; exit 2;;
 esac

@@ -64,6 +64,9 @@ case "$catalog" in *$'tie-dye.fs\ttie-dye\tTie Dye Test\tAmbient\tMetadata test 
 if "$repo_root/bin/animated-wallpaper-picker" remove tie-dye.fs >/dev/null 2>&1; then printf "bundled shader deletion was accepted\n" >&2; exit 1; fi
 [ -f "$runtime/shaders/tie-dye.fs" ]
 
+"$repo_root/bin/animated-wallpaper-picker" set motion-halftone.fs
+grep -qx 'type=shader' "$XDG_STATE_HOME/xfce-plasma/active-source"
+grep -qx 'id=motion-halftone' "$XDG_STATE_HOME/xfce-plasma/active-source"
 "$repo_root/bin/animated-wallpaper-picker" set 'custom space.fs'
 [ "$(cat "$runtime/shader.fs")" = "shader custom" ]
 [ "$(cat "$XDG_STATE_HOME/tie-dye-wallpaper/current-shader")" = "custom space.fs" ]

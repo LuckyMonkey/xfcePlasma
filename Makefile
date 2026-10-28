@@ -12,13 +12,16 @@ RENDERER_SOURCE := src/renderer/main.c
 SETTINGS_UI := $(BUILD_DIR)/xfce-plasma-settings-ui
 SETTINGS_SOURCE := src/settings/main.c
 
-.PHONY: all renderer settings check clean install uninstall doctor \
+.PHONY: all renderer settings thumbnails check clean install uninstall doctor \
 	check-build-deps check-runtime-deps check-deps
 all: check-build-deps $(RENDERER) $(SETTINGS_UI)
 
 renderer: check-build-deps $(RENDERER)
 
 settings: check-build-deps $(SETTINGS_UI)
+
+thumbnails: renderer
+	./bin/xfce-plasma-render-shader --gallery --output-dir assets/thumbnails --update-thumbnails
 
 $(BUILD_DIR):
 	mkdir -p "$@"
@@ -69,8 +72,9 @@ check-runtime-deps:
 	check_required xrandr "X11 RandR tools"; \
 	check_feature import "ImageMagick import" "game-mode raster capture"; \
 	check_feature convert "ImageMagick convert" "game-mode raster processing"; \
-	check_feature xdotool "xdotool" "game/fullscreen detection"; \
-	check_feature wmctrl "wmctrl" "floating Whisker helper"; \
+	check_required xprop "xprop"; \
+	check_required xdotool "xdotool"; \
+	check_required wmctrl "wmctrl"; \
 	check_feature mpv "mpv" "local video and RTSP backgrounds"; \
 	check_optional vlc "VLC experimental media backend"; \
 	check_optional glxinfo "OpenGL capability reporting (mesa-utils)"; \

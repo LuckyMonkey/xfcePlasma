@@ -1,0 +1,7 @@
+id=dancing-cats
+display_name=Dancing Cats
+category=Graphic
+description=Low-glow dancing sprite shader with crisp laser lines, restrained glyphs, and reduced bloom for smoother performance.
+author=xfcePlasma project
+thumbnail=dancing-cats.png
+sort_order=125

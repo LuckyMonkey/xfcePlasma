@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-XFCE-PanelPlugin
+Encoding=UTF-8
+Name=Window Pills
+Comment=Open windows as coloured pills, one colour for each app
+Icon=org.xfce.panel.tasklist
+X-XFCE-Module=frostpills
+X-XFCE-Internal=FALSE
+X-XFCE-API=2.0

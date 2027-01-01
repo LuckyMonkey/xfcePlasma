@@ -1,0 +1,26 @@
+#!/bin/sh
+# Volume keys: up unmutes and raises, down only lowers (stays muted if muted), mute toggles.
+# Bound in Xfce keyboard shortcuts; the panel plugin's own key handling is off so the two never fight.
+S=@DEFAULT_SINK@
+case "$1" in
+  up)   pactl set-sink-mute $S 0
+        v=$(pactl get-sink-volume $S | grep -o '[0-9]*%' | head -1 | tr -d %)
+        [ "${v:-0}" -lt 100 ] && pactl set-sink-volume $S +5% ;;
+  down) pactl set-sink-volume $S -5% ;;
+  mute) pactl set-sink-mute $S toggle ;;
+esac
+v=$(pactl get-sink-volume $S | grep -o '[0-9]*%' | head -1 | tr -d %); [ "${v:-0}" -gt 100 ] && pactl set-sink-volume $S 100% && v=100
+m=$(pactl get-sink-mute $S | grep -c yes)
+if [ "$m" = 1 ]; then icon=audio-volume-muted; text="Muted"; elif [ "$v" -lt 34 ]; then icon=audio-volume-low; text="Volume $v%"; elif [ "$v" -lt 67 ]; then icon=audio-volume-medium; text="Volume $v%"; else icon=audio-volume-high; text="Volume $v%"; fi
+# The bevel toast, lower right. Without it, a plain notification.
+if [ -x "$HOME/.local/bin/frost-toast" ]; then
+  [ "$m" = 1 ] && k=muted || k=volume
+  exec "$HOME/.local/bin/frost-toast" $k "${v:-0}"
+fi
+# one bubble that updates in place (notify-send 0.7 cannot replace): reuse the last id from the notification service
+idf="${XDG_RUNTIME_DIR:-/tmp}/vol-key.id"; rid=$(cat "$idf" 2>/dev/null); case "$rid" in ''|*[!0-9]*) rid=0;; esac
+out=$(gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+  --method org.freedesktop.Notifications.Notify "Volume" "$rid" "$icon" "$text" "" '[]' \
+  "{'value': <int32 $v>, 'transient': <true>, 'x-canonical-private-synchronous': <'volume'>}" 1200 2>/dev/null)
+echo "$out" | grep -o '[0-9]\+' | tail -1 > "$idf"
+exit 0

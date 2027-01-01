@@ -10,6 +10,12 @@ interactive above the animation.
 This is not KDE Plasma, does not require KDE, and does not claim Wayland
 support. It has no Python, Electron, web server, or root-install requirement.
 
+## Only the look
+
+On a small or warm computer, skip the animated backgrounds and take the small pieces alone: a volume toast, coloured
+window pills and matching notifications. They live in [`look/`](look/README.md), install by themselves, and have their
+own undo (`look/undo.sh`).
+
 ## Supported environment
 
 The current reference platform is Ubuntu 24.04.4 LTS with Xfce 4.18.3, an X11

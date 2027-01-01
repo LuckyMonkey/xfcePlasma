@@ -2,7 +2,7 @@
 Type=X-XFCE-PanelPlugin
 Encoding=UTF-8
 Name=Frost Bits
-Comment=Bluetooth, walk mode and battery: one click each
+Comment=Bluetooth, walk mode and battery
 Icon=org.xfce.panel.tasklist
 X-XFCE-Module=frostbits
 X-XFCE-Internal=FALSE

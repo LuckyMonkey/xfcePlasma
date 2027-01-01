@@ -1,9 +1,10 @@
-/* frost-bits: Bluetooth, walk mode and the battery in the Xfce panel, drawn in one style. A plain click does the thing.
+/* frost-bits: Bluetooth, walk mode and the battery in the Xfce panel, drawn in one style.
  *
  * Bluetooth  click: on or off. Turning it on looks for your own paired devices and connects to the first that answers,
  *            never to a strange one. Right click: the manager, for pairing something new.
- * Walk       click: on or off (a systemd user unit). Right click: find Wi-Fi now.
- * Battery    the number beside it. Click: power settings.
+ * Walk       either click: a small menu. Walk mode on or off (a systemd user unit), and find Wi-Fi now. Never a switch by itself:
+ *            it keeps the laptop awake, so a stray click must not start it.
+ * Battery    filled as far as it is charged, with the number inside. A bolt beside it: on the cable. Click: power settings.
  *
  * Nothing here polls: BlueZ, systemd and UPower say when something changes. Settings, all optional, in
  * ~/.config/frost-bits.ini:   [walk] unit=... find=...   (without a unit there is no walking figure)
@@ -17,11 +18,14 @@
 #endif
 
 #define ICON 22
+#define CELL_W 31              /* the battery with its number, and the bolt beside it */
+#define CELL_H 16
+#define BOLT_W 11
 #define SEEK_S 25              /* how long it looks for your devices after a click */
 
 enum { BLUE, WALK, BATTERY, BITS };
 typedef struct {
-  GtkWidget *box, *button[BITS], *icon[BITS], *percent;
+  GtkWidget *box, *button[BITS], *icon[BITS];
   GDBusObjectManager *bluez;
   GDBusConnection *user;
   GDBusProxy *power;
@@ -53,16 +57,82 @@ walker_path (cairo_t *c)           /* the figure on a crossing light: mid step, 
   cairo_move_to (c, 12.6, 8.6); cairo_line_to (c, 14.6, 11.4); cairo_line_to (c, 17.4, 12.4);           /* front arm */
 }
 
+static void
+ink (cairo_t *c, int name)
+{
+  uint32_t rgb = prim_look_colour (name);
+  cairo_set_source_rgb (c, (rgb >> 16) / 255.0, (rgb >> 8 & 255) / 255.0, (rgb & 255) / 255.0);
+}
+
+static void
+round_box (cairo_t *c, double x, double y, double w, double h, double r)
+{
+  cairo_new_sub_path (c);
+  cairo_arc (c, x + w - r, y + r, r, -G_PI / 2, 0);
+  cairo_arc (c, x + w - r, y + h - r, r, 0, G_PI / 2);
+  cairo_arc (c, x + r, y + h - r, r, G_PI / 2, G_PI);
+  cairo_arc (c, x + r, y + r, r, G_PI, 1.5 * G_PI);
+  cairo_close_path (c);
+}
+
+/* The number is light on the empty part and dark on the filled part, so it reads at every level. */
+static gboolean
+draw_battery (GtkWidget *w, cairo_t *c, gpointer data)
+{
+  Bits *b = data;
+  double h = gtk_widget_get_allocated_height (w), y = floor ((h - CELL_H) / 2), body = CELL_W - 3, full = body * CLAMP (b->level, 0, 100) / 100;
+  int fill = !b->charging && b->level <= 15 ? LOOK_DANGER_HOT : LOOK_TEXT;
+  g_autofree char *n = g_strdup_printf ("%.0f", b->level);
+  g_autoptr (PangoLayout) l = gtk_widget_create_pango_layout (w, n);
+  g_autoptr (PangoFontDescription) f = pango_font_description_from_string ("Sans Bold");
+  PangoRectangle in;
+  pango_font_description_set_absolute_size (f, (strlen (n) > 2 ? 11 : 12) * PANGO_SCALE);
+  pango_layout_set_font_description (l, f);
+  pango_layout_get_pixel_extents (l, &in, NULL);
+  double tx = round ((body - in.width) / 2) - in.x, ty = y + round ((CELL_H - in.height) / 2.0) - in.y;
+
+  round_box (c, body + 1, y + 5, 2, CELL_H - 10, 1);                         /* the knob */
+  ink (c, LOOK_FAINT);
+  cairo_fill (c);
+  round_box (c, 0, y, body, CELL_H, 4.5);
+  cairo_clip (c);
+  uint32_t t = prim_look_colour (LOOK_TEXT);
+  cairo_set_source_rgba (c, (t >> 16) / 255.0, (t >> 8 & 255) / 255.0, (t & 255) / 255.0, 0.24);
+  cairo_paint (c);
+  for (int lit = 0; lit < 2; lit++) {
+    cairo_save (c);
+    cairo_rectangle (c, lit ? 0 : full, y, lit ? full : body - full, CELL_H);
+    cairo_clip (c);
+    if (lit) {
+      ink (c, fill);
+      cairo_paint (c);
+      cairo_set_source_rgb (c, 0.07, 0.07, 0.09);
+    } else
+      ink (c, LOOK_TEXT);
+    cairo_move_to (c, tx, ty);
+    pango_cairo_show_layout (c, l);
+    cairo_restore (c);
+  }
+  cairo_reset_clip (c);
+  if (b->charging) {                                                         /* the bolt: on the cable */
+    cairo_translate (c, CELL_W + 2, y + 1);
+    cairo_move_to (c, 5.6, 0); cairo_line_to (c, 0.6, 8); cairo_line_to (c, 4.2, 8); cairo_line_to (c, 3.0, 14);
+    cairo_line_to (c, 8.4, 5.6); cairo_line_to (c, 4.8, 5.6); cairo_close_path (c);
+    ink (c, LOOK_TEXT);
+    cairo_fill (c);
+  }
+  return FALSE;
+}
+
 static gboolean
 draw (GtkWidget *w, cairo_t *c, gpointer data)
 {
   Bits *b = data;
-  int which = w == b->icon[BLUE] ? BLUE : w == b->icon[WALK] ? WALK : BATTERY;
-  gboolean on = which == BLUE ? b->powered : which == WALK ? b->walking : TRUE;
-  uint32_t rgb = prim_look_colour (which == BATTERY && !b->charging && b->level <= 15 ? LOOK_DANGER_HOT : on ? LOOK_TEXT : LOOK_FAINT);
+  int which = w == b->icon[BLUE] ? BLUE : WALK;
+  gboolean on = which == BLUE ? b->powered : b->walking;
   double s = MIN (gtk_widget_get_allocated_width (w), gtk_widget_get_allocated_height (w)) / 24.0;
   cairo_scale (c, s, s);
-  cairo_set_source_rgb (c, (rgb >> 16) / 255.0, (rgb >> 8 & 255) / 255.0, (rgb & 255) / 255.0);
+  ink (c, on ? LOOK_TEXT : LOOK_FAINT);
   cairo_set_line_width (c, 2);
   cairo_set_line_cap (c, CAIRO_LINE_CAP_ROUND);
   cairo_set_line_join (c, CAIRO_LINE_JOIN_ROUND);
@@ -76,20 +146,6 @@ draw (GtkWidget *w, cairo_t *c, gpointer data)
     cairo_fill (c);
     walker_path (c);
     cairo_stroke (c);
-  } else {
-    double full = CLAMP (b->level, 0, 100) / 100 * 13;
-    cairo_rectangle (c, 2, 7, 17, 10);
-    cairo_stroke (c);
-    cairo_move_to (c, 22, 10.5); cairo_line_to (c, 22, 13.5);
-    cairo_stroke (c);
-    if (b->charging) {
-      cairo_move_to (c, 11.6, 8.6); cairo_line_to (c, 8.4, 12.4); cairo_line_to (c, 12.4, 11.8); cairo_line_to (c, 9.4, 15.4);
-      cairo_set_line_width (c, 1.6);
-      cairo_stroke (c);
-    } else {
-      cairo_rectangle (c, 4, 9, full, 6);
-      cairo_fill (c);
-    }
   }
   return FALSE;
 }
@@ -104,13 +160,13 @@ say (GtkWidget *w, const char *text)
 static void
 show (Bits *b)
 {
-  g_autofree char *p = g_strdup_printf ("%.0f%%", b->level), *t = g_strdup_printf ("Battery %.0f%%%s", b->level, b->charging ? ", charging" : "");
-  gtk_label_set_text (GTK_LABEL (b->percent), p);
+  g_autofree char *t = g_strdup_printf ("Battery %.0f%%%s", b->level, b->charging ? ", plugged in" : "");
+  gtk_widget_set_size_request (b->icon[BATTERY], CELL_W + (b->charging ? BOLT_W : 0), ICON);
   say (b->button[BATTERY], t);
   say (b->button[BLUE], !b->powered ? "Bluetooth is off. Click to turn it on and connect"
        : b->connected ? "Bluetooth is on and connected. Click to turn it off"
        : b->seeking ? "Bluetooth is on, looking for your devices" : "Bluetooth is on. Click to turn it off");
-  say (b->button[WALK], b->walking ? "Walk mode is on. Click to stop" : "Walk mode is off. Click to start");
+  say (b->button[WALK], b->walking ? "Walk mode is on. Click for the menu" : "Walk mode is off. Click for the menu");
   for (int k = 0; k < BITS; k++) {          /* on: a lit pill around it, so a paler drawing is not the only sign */
     GtkStyleContext *c = gtk_widget_get_style_context (b->button[k]);
     if (k == BLUE ? b->powered : k == WALK && b->walking)
@@ -346,13 +402,49 @@ on_user_bus (GObject *o, GAsyncResult *r, gpointer data)
 }
 
 static void
-on_walk (GtkButton *w, gpointer data)
+on_walk_switch (GtkMenuItem *w, gpointer data)
 {
   Bits *b = data;
   (void) w;
   if (b->user)
     g_dbus_connection_call (b->user, SYSTEMD, "/org/freedesktop/systemd1", SYSTEMD ".Manager", b->walking ? "StopUnit" : "StartUnit",
                             g_variant_new ("(ss)", b->unit, "replace"), NULL, 0, 8000, NULL, NULL, NULL);
+}
+
+static void
+on_find (GtkMenuItem *w, gpointer data)
+{
+  (void) w;
+  run (((Bits *) data)->find);
+}
+
+static GtkWidget *
+item (GtkWidget *menu, const char *text, GCallback chosen, Bits *b)
+{
+  GtkWidget *i = text ? gtk_menu_item_new_with_label (text) : gtk_separator_menu_item_new ();
+  if (chosen)
+    g_signal_connect (i, "activate", chosen, b);
+  else
+    gtk_widget_set_sensitive (i, FALSE);
+  gtk_menu_shell_append (GTK_MENU_SHELL (menu), i);
+  return i;
+}
+
+static void
+on_walk (GtkButton *w, gpointer data)
+{
+  Bits *b = data;
+  GtkWidget *menu = gtk_menu_new ();
+  item (menu, b->walking ? "Walk mode is on" : "Walk mode is off", NULL, b);
+  item (menu, b->walking ? "Stop walk mode" : "Start walk mode: stay awake, look for Wi-Fi", G_CALLBACK (on_walk_switch), b);
+  if (b->find && *b->find) {
+    item (menu, NULL, NULL, b);
+    item (menu, "Find Wi-Fi now", G_CALLBACK (on_find), b);
+  }
+  gtk_menu_attach_to_widget (GTK_MENU (menu), GTK_WIDGET (w), NULL);       /* goes with the button */
+  g_signal_connect (menu, "selection-done", G_CALLBACK (gtk_widget_destroy), NULL);
+  gtk_widget_show_all (menu);
+  gtk_menu_popup_at_widget (GTK_MENU (menu), GTK_WIDGET (w), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
 }
 
 /* ---- battery ---- */
@@ -366,6 +458,12 @@ power_look (Bits *b)
   b->level = l ? g_variant_get_double (l) : 0;
   b->charging = state == 1 || state == 4 || state == 5;          /* charging, full, waiting to charge: on the cable */
   gtk_widget_set_visible (b->button[BATTERY], t && g_variant_get_uint32 (t) == 2);
+#ifdef FROST_BITS_WINDOW
+  if (g_getenv ("FROST_BITS_LEVEL")) {                 /* to try the drawing: "42" or "42+" on the cable */
+    b->level = atof (g_getenv ("FROST_BITS_LEVEL"));
+    b->charging = strchr (g_getenv ("FROST_BITS_LEVEL"), '+') != NULL;
+  }
+#endif
   show (b);
 }
 
@@ -397,7 +495,10 @@ on_press (GtkWidget *w, GdkEventButton *e, gpointer data)
   Bits *b = data;
   if (e->button != 3 || e->type != GDK_BUTTON_PRESS || w == b->button[BATTERY])
     return FALSE;
-  run (w == b->button[BLUE] ? "blueman-manager" : b->find);
+  if (w == b->button[WALK])
+    on_walk (GTK_BUTTON (w), b);
+  else
+    run ("blueman-manager");
   return TRUE;
 }
 
@@ -430,8 +531,7 @@ bits_new (void)
     "button.frost-bit.on { background: rgba(255,255,255,0.20); }"
     "button.frost-bit:hover { background: rgba(255,255,255,0.12); }"
     "button.frost-bit.on:hover { background: rgba(255,255,255,0.30); }"
-    "button.frost-bit:focus { outline: 2px solid #b9a6ff; outline-offset: -2px; }"
-    "button.frost-bit label { color: #f2f2f5; font-size: 14px; font-weight: 600; padding-left: 5px; }";
+    "button.frost-bit:focus { outline: 2px solid #b9a6ff; outline-offset: -2px; }";
   static const GCallback clicked[BITS] = { G_CALLBACK (on_blue), G_CALLBACK (on_walk), G_CALLBACK (on_battery) };
   g_autoptr (GtkCssProvider) p = gtk_css_provider_new ();
   g_autoptr (GKeyFile) k = g_key_file_new ();
@@ -448,10 +548,8 @@ bits_new (void)
     b->icon[n] = gtk_drawing_area_new ();
     gtk_widget_set_size_request (b->icon[n], ICON, ICON);
     gtk_widget_set_valign (b->icon[n], GTK_ALIGN_CENTER);
-    g_signal_connect (b->icon[n], "draw", G_CALLBACK (draw), b);
+    g_signal_connect (b->icon[n], "draw", G_CALLBACK (n == BATTERY ? draw_battery : draw), b);
     gtk_box_pack_start (GTK_BOX (in), b->icon[n], FALSE, FALSE, 0);
-    if (n == BATTERY)
-      gtk_box_pack_start (GTK_BOX (in), b->percent = gtk_label_new (""), FALSE, FALSE, 0);
     b->button[n] = gtk_button_new ();
     gtk_style_context_add_class (gtk_widget_get_style_context (b->button[n]), "frost-bit");
     gtk_widget_set_focus_on_click (b->button[n], FALSE);

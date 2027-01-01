@@ -2,12 +2,14 @@
  *
  * Bluetooth  click: on or off. Turning it on looks for your own paired devices and connects to the first that answers,
  *            never to a strange one. Right click: the manager, for pairing something new.
- * Walk       either click: a small menu. Walk mode on or off (a systemd user unit), and find Wi-Fi now. Never a switch by itself:
+ * Walk       either click: a small menu. Walk mode on or off (a systemd user unit), the Wi-Fi you are on as a QR code
+ *            for your phone, and find Wi-Fi now. Never a switch by itself:
  *            it keeps the laptop awake, so a stray click must not start it.
  * Battery    filled as far as it is charged, with the number inside. A bolt beside it: on the cable. Click: power settings.
  *
  * Nothing here polls: BlueZ, systemd and UPower say when something changes. Settings, all optional, in
- * ~/.config/frost-bits.ini:   [walk] unit=... find=...   (without a unit there is no walking figure)
+ * ~/.config/frost-bits.ini:   [walk] unit=... find=... qr=...   (without a unit there is no
+ * walking figure; qr is look/wifi-qr --cells)
  * Built as an Xfce panel plugin, or with -DFROST_BITS_WINDOW as a plain window to try it in. */
 #include <gtk/gtk.h>
 #include <math.h>
@@ -21,6 +23,7 @@
 #define CELL_W 31              /* the battery with its number, and the bolt beside it */
 #define CELL_H 16
 #define BOLT_W 11
+#define CELL 5                 /* one square of the QR code */
 #define SEEK_S 25              /* how long it looks for your devices after a click */
 
 enum { BLUE, WALK, BATTERY, BITS };
@@ -30,11 +33,11 @@ typedef struct {
   GDBusConnection *user;
   GDBusProxy *power;
   GCancellable *stop;
-  char *unit, *unit_path, *find;
+  char *unit, *unit_path, *find, *qr;
   GQueue *to_try;              /* paired devices not asked yet, after a click */
   guint seek_timer;
   GDBusProxy *trying;          /* the device being asked right now */
-  gboolean powered, connected, seeking, leaving, walking, charging;      /* leaving: told to go off, not off yet */
+  gboolean powered, connected, seeking, leaving, walking, charging, asking;      /* leaving: told to go off, not off yet */
   double level;
 } Bits;
 
@@ -430,10 +433,149 @@ item (GtkWidget *menu, const char *text, GCallback chosen, Bits *b)
   return i;
 }
 
+typedef struct {
+  Bits *b;
+  GCancellable *stop;
+  GtkWidget *menu, *sign, *code;
+  GdkEvent *click;
+  guint late;                  /* the menu opens without a code when this runs out */
+  char **rows;                 /* ## is dark, two characters a square */
+  int n;
+} Ask;
+
+static gboolean
+draw_code (GtkWidget *w, cairo_t *c, gpointer data)
+{
+  Ask *a = data;
+  double left = floor ((gtk_widget_get_allocated_width (w) - a->n * CELL) / 2.0);
+  cairo_set_antialias (c, CAIRO_ANTIALIAS_NONE);
+  cairo_set_source_rgb (c, 1, 1, 1);                       /* black on white with its white edge, whatever the theme: cameras want that */
+  cairo_rectangle (c, left, 0, a->n * CELL, a->n * CELL);
+  cairo_fill (c);
+  cairo_set_source_rgb (c, 0, 0, 0);
+  for (int y = 0; y < a->n; y++)
+    for (int x = 0; x < a->n; x++)
+      if (a->rows[y][2 * x] == '#')
+        cairo_rectangle (c, left + x * CELL, y * CELL, CELL, CELL);
+  cairo_fill (c);
+  return TRUE;
+}
+
+static void
+ask_free (gpointer data, GClosure *closure)
+{
+  Ask *a = data;
+  (void) closure;
+  if (a->late)
+    g_source_remove (a->late);
+  g_cancellable_cancel (a->stop);
+  g_object_unref (a->stop);
+  if (a->click)
+    gdk_event_free (a->click);
+  g_strfreev (a->rows);
+  g_free (a);
+}
+
+static void
+pop (GtkWidget *menu, GtkWidget *over, const GdkEvent *click)
+{
+  gtk_widget_show_all (menu);
+  gtk_menu_popup_at_widget (GTK_MENU (menu), over, GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, click);
+}
+
+static void
+ask_pop (Ask *a)
+{
+  a->b->asking = FALSE;
+  if (a->late)
+    g_source_remove (a->late);
+  a->late = 0;
+  pop (a->menu, a->b->button[WALK], a->click);
+}
+
+static gboolean
+on_late (gpointer data)
+{
+  Ask *a = data;
+  a->late = 0;
+  g_cancellable_cancel (a->stop);
+  gtk_menu_item_set_label (GTK_MENU_ITEM (a->sign), "No QR code: the network service did not answer");
+  ask_pop (a);
+  return G_SOURCE_REMOVE;
+}
+
+static void
+on_code (GObject *o, GAsyncResult *r, gpointer data)
+{
+  g_autofree char *out = NULL, *err = NULL, *text = NULL;
+  g_autoptr (GError) e = NULL;
+  if (!g_subprocess_communicate_utf8_finish (G_SUBPROCESS (o), r, &out, &err, &e)) {
+    if (g_error_matches (e, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+      return;                                              /* the menu is gone, and data with it */
+  }
+  Ask *a = data;
+  g_auto (GStrv) lines = g_strsplit (out ? out : "", "\n", 2);
+  gboolean good = g_subprocess_get_successful (G_SUBPROCESS (o)) && g_strv_length (lines) == 2;
+  if (good) {
+    g_auto (GStrv) got = g_strsplit (lines[1], "\n", 200);
+    int have = g_strv_length (got);
+    a->n = have ? strlen (got[0]) / 2 : 0;                 /* as wide as it is high, its blank edge included */
+    good = a->n >= 21 && a->n < 200 && have >= a->n;
+    if (good) {
+      a->rows = g_new0 (char *, a->n + 1);
+      for (int y = 0; y < a->n; y++)
+        a->rows[y] = g_strdup_printf ("%-*.*s", a->n * 2, a->n * 2, got[y]);
+    }
+  }
+  text = good ? g_strdup_printf ("Join %s with your phone", lines[0]) : g_strdup (err && *err ? g_strchomp (err) : "No QR code for this Wi-Fi");
+  gtk_menu_item_set_label (GTK_MENU_ITEM (a->sign), text);
+  if (good) {
+    GtkWidget *area = gtk_drawing_area_new ();
+    gtk_widget_set_size_request (area, a->n * CELL, a->n * CELL);
+    atk_object_set_name (gtk_widget_get_accessible (area), "QR code for this Wi-Fi");
+    g_signal_connect (area, "draw", G_CALLBACK (draw_code), a);
+    gtk_container_add (GTK_CONTAINER (a->code), area);
+    gtk_widget_show (area);
+    gtk_widget_show (a->code);
+  }
+  ask_pop (a);
+}
+
+/* The network the computer is on, for the phone's camera. Asked for at the click, before the menu opens (an open menu does
+ * not grow), and forgotten when it closes. FALSE: no code to wait for. */
+static gboolean
+add_code (GtkWidget *menu, Bits *b)
+{
+  g_auto (GStrv) argv = NULL;
+  g_autoptr (GSubprocess) p = NULL;
+  if (!b->qr || !g_shell_parse_argv (b->qr, NULL, &argv, NULL))
+    return FALSE;
+  p = g_subprocess_newv ((const char *const *) argv, G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE, NULL);
+  if (!p)
+    return FALSE;
+  Ask *a = g_new0 (Ask, 1);
+  a->b = b;
+  a->menu = menu;
+  a->click = gtk_get_current_event ();
+  a->late = g_timeout_add (1500, on_late, a);
+  b->asking = TRUE;
+  a->stop = g_cancellable_new ();
+  item (menu, NULL, NULL, b);
+  a->sign = item (menu, "", NULL, b);
+  a->code = gtk_menu_item_new ();
+  gtk_widget_set_no_show_all (a->code, TRUE);
+  gtk_menu_shell_append (GTK_MENU_SHELL (menu), a->code);
+  g_signal_connect_data (menu, "destroy", G_CALLBACK (gtk_false), a, ask_free, 0);      /* lives as long as the menu */
+  g_subprocess_communicate_utf8_async (p, NULL, a->stop, on_code, a);
+  return TRUE;
+}
+
 static void
 on_walk (GtkButton *w, gpointer data)
 {
   Bits *b = data;
+  if (b->asking)
+    return;
   GtkWidget *menu = gtk_menu_new ();
   item (menu, b->walking ? "Walk mode is on" : "Walk mode is off", NULL, b);
   item (menu, b->walking ? "Stop walk mode" : "Start walk mode: stay awake, look for Wi-Fi", G_CALLBACK (on_walk_switch), b);
@@ -443,8 +585,8 @@ on_walk (GtkButton *w, gpointer data)
   }
   gtk_menu_attach_to_widget (GTK_MENU (menu), GTK_WIDGET (w), NULL);       /* goes with the button */
   g_signal_connect (menu, "selection-done", G_CALLBACK (gtk_widget_destroy), NULL);
-  gtk_widget_show_all (menu);
-  gtk_menu_popup_at_widget (GTK_MENU (menu), GTK_WIDGET (w), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
+  if (!add_code (menu, b))
+    pop (menu, GTK_WIDGET (w), NULL);
 }
 
 /* ---- battery ---- */
@@ -519,7 +661,7 @@ bits_free (gpointer data)
   g_clear_object (&b->user);
   g_clear_object (&b->stop);
   g_queue_free_full (b->to_try, g_object_unref);
-  g_free (b->unit); g_free (b->unit_path); g_free (b->find);
+  g_free (b->unit); g_free (b->unit_path); g_free (b->find); g_free (b->qr);
   g_free (b);
 }
 
@@ -567,6 +709,7 @@ bits_new (void)
   if (g_key_file_load_from_file (k, ini, 0, NULL)) {
     b->unit = g_key_file_get_string (k, "walk", "unit", NULL);
     b->find = g_key_file_get_string (k, "walk", "find", NULL);
+    b->qr = g_key_file_get_string (k, "walk", "qr", NULL);
   }
   if (b->unit)
     g_bus_get (G_BUS_TYPE_SESSION, b->stop, on_user_bus, b);

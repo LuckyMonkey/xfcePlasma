@@ -6,7 +6,7 @@ Small pieces of the desktop that work alone, for machines that should stay cool.
 |---|---|
 | `frost-toast` | Volume (and brightness) as one small bevel in the lower right. It rises in and is pulled off the edge; it never fades. Started by the keys, gone after five quiet minutes |
 | `frost-pills` | The panel's window list as coloured pills. Each app keeps one colour, picked from its icon |
-| `frost-bits` | Bluetooth, walk mode and the battery with its number inside, drawn in one style. A click switches Bluetooth, which connects to your own devices by itself; the walking figure opens a menu. Nothing polls |
+| `frost-bits` | Bluetooth, walk mode and the battery with its number inside, drawn in one style. A click switches Bluetooth, which connects to your own devices by itself; the walking figure opens a menu, with the Wi-Fi you are on as a QR code (`wifi-qr`). Nothing polls |
 | `still-key` | The old wallpaper keys for the stills, all with Ctrl+Alt+Shift: Left and Right change the picture, Up and Down how often, F12 holds it, S opens the settings |
 | `frames/` | One still picture out of each moving background, for a slow slideshow that Xfce itself turns. Made on a machine with time to spare |
 | `notifyd/gtk.css` | The same bevel for notifications (xfce4-notifyd) |

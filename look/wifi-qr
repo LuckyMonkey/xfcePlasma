@@ -1,0 +1,29 @@
+#!/bin/bash
+# The Wi-Fi this computer is on, as a QR code a phone's camera can join with.
+#   wifi-qr           in a terminal, drawn with half blocks
+#   wifi-qr --cells   for frost-bits: the network's name on the first line, then one line per row, ## for dark
+# The key goes from NetworkManager to qrencode through pipes: never in a file, never in a program's arguments.
+set -u
+id=$(nmcli -t -f UUID,TYPE connection show --active | awk -F: '$2 ~ /wireless/ {print $1; exit}')
+[ -n "$id" ] || { echo "Not on Wi-Fi" >&2; exit 1; }
+get() { nmcli -s -e no -g "$1" connection show "$id" 2>/dev/null; }
+safe() { sed 's/[\\;,:"]/\\&/g'; }
+name=$(get 802-11-wireless.ssid); kind=$(get 802-11-wireless-security.key-mgmt)
+case $kind in
+  wpa-psk|sae) what=WPA; key=$(get 802-11-wireless-security.psk) ;;
+  none)        what=WEP; key=$(get 802-11-wireless-security.wep-key0) ;;
+  ""|owe)      what=nopass; key= ;;
+  *) echo "No code: this Wi-Fi needs your own sign-in" >&2; exit 2 ;;
+esac
+[ "$what" = nopass ] || [ -n "$key" ] || { echo "The key of this Wi-Fi is not saved here" >&2; exit 3; }
+text="WIFI:T:$what;S:$(printf %s "$name" | safe);"
+[ -z "$key" ] || text+="P:$(printf %s "$key" | safe);"
+[ "$(get 802-11-wireless.hidden)" != yes ] || text+="H:true;"
+text+=";"
+if [ "${1:-}" = --cells ]; then
+  printf '%s\n' "$name"
+  printf %s "$text" | qrencode -l M -m 3 -t ASCII
+else
+  printf '\n  Point your phone at this to join %s\n\n' "$name"
+  printf %s "$text" | qrencode -l M -m 2 -t ANSIUTF8
+fi

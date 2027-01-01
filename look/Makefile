@@ -22,5 +22,5 @@ $(B)/frost-bits: frost-bits.c primitives/prim_look.c | $(B)     # the same in a 
 	$(CC) $(CFLAGS) -DFROST_BITS_WINDOW -Iprimitives $^ -o $@ $(GTK) -lm
 check:
 	sha256sum --quiet -c primitives.sha256
-	sh -n install.sh vol-key
+	sh -n install.sh vol-key && bash -n wifi-qr
 .PHONY: all check

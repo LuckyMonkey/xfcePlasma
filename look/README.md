@@ -11,3 +11,13 @@ Small pieces of the desktop that work alone, for machines that should stay cool.
 
 `make -C look && look/install.sh` (add `--panel` for the pills). `primitives/` are copies from the Frown browser, where
 the shapes, colours and movement are kept; change them there, copy them here, and renew `primitives.sha256`.
+
+## If the desktop will not start
+
+`rollback.sh` copies saved settings back and sets the window pills aside. It needs only what a startup rescue prompt has.
+On Frostbyte it is at the top of the disk, next to `/rollback-files`:
+
+    mkdir -p /m; mount /dev/sda2 /m; sh /m/rollback.sh      # at the (initramfs) prompt
+    sudo sh /rollback.sh                                     # from a text console or recovery mode
+
+It names this laptop's user and disk; change both before using it on another computer.

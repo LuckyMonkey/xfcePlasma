@@ -1,0 +1,5 @@
+#!/bin/bash
+# The virtual display has no scaler. "--scale-from WxH" becomes the mode WxH: programs and x11vnc see the same size change.
+a=(); while [ $# -gt 0 ]; do case $1 in --scale-from) a+=(--mode "$2"); shift;; --scale|--panning) shift;; *) a+=("$1");; esac; shift; done
+# the last --mode wins
+exec /usr/bin/xrandr "${a[@]}" 2> >(grep -v gamma >&2)

@@ -1,0 +1,77 @@
+#!/bin/bash
+# phone-screen on [WIDTHxHEIGHT] | off | status: the laptop's picture in a phone's shape while a phone is looking.
+# The laptop's own panel shows the same picture stretched. Everything goes back when the phone leaves, windows too.
+# It also goes back by itself after 12 hours. Nothing is saved in the display settings: a restart is normal.
+export DISPLAY=${DISPLAY:-:0} LC_ALL=C; K=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/phone-screen; ME=$(readlink -f "$0")
+LIMIT=${PHONE_SCREEN_LIMIT:-43200}
+# one at a time: two phones may come and go together
+[ "${1:-}" = watch ] || { exec 9>"$K.lock"; flock -w 30 9 || exit 1; }
+
+ids() { xprop -root _NET_CLIENT_LIST 2>/dev/null | grep -oE '0x[0-9a-f]+'; }
+# normal windows only: no panels, no desktop, no dialogs, nothing full screen
+normal() {
+  local p; p=$(xprop -id "$1" _NET_WM_WINDOW_TYPE WM_TRANSIENT_FOR _NET_WM_STATE 2>/dev/null) || return 1
+  [[ $p != *WINDOW_TYPE_D* && $p != *WINDOW_TYPE_SPLASH* && $p != *WINDOW_TYPE_UTILITY* && $p != *"window id #"* && $p != *STATE_FULLSCREEN* ]]
+}
+has() { xprop -id "$1" _NET_WM_STATE 2>/dev/null | grep -q "$2"; }
+# Remember one window, then let the window manager fit it to the screen. A maximized one is left alone: the window manager
+# fits it again by itself and still knows the size it had before.
+fit() {
+  grep -q "^$1 " "$K.windows" 2>/dev/null && return
+  normal "$1" || return
+  local x y w h l t m=0 s=0
+  has "$1" MAXIMIZED_VERT && { echo "$1 0 0 0 0 1 0" >> "$K.windows"; return; }
+  has "$1" STATE_HIDDEN && s=1
+  read -r x y w h < <(xwininfo -id "$1" 2>/dev/null | awk '/Absolute upper-left X/{x=$4} /Absolute upper-left Y/{y=$4} /Width:/{w=$2} /Height:/{print x, y, w, $2}')
+  [ -n "${h:-}" ] || return
+  read -r l _ t _ < <(xprop -id "$1" _NET_FRAME_EXTENTS 2>/dev/null | grep -oE '[0-9]+' | tr '\n' ' ')
+  echo "$1 $((x - ${l:-0})) $((y - ${t:-0})) $w $h $m $s" >> "$K.windows"
+  wmctrl -ir "$1" -b add,maximized_vert,maximized_horz
+}
+out() { xrandr --query | awk '/ connected/ && /[0-9]x[0-9]+\+/ {print $1}'; }
+# True when viewers are connected but none has answered for a minute: locked, out of reach or switched off.
+# It needs x11vnc -ping, so that there is always something to answer.
+silent() {
+  ss -Htin state established "sport = :${PHONE_SCREEN_PORT:-5901}" 2>/dev/null |
+    awk 'match($0, /lastack:[0-9]+/) {n++; if (substr($0, RSTART + 8, RLENGTH - 8) + 0 < 60000) ok = 1} END {exit !(n && !ok)}'
+}
+
+back() {
+  local id x y w h m s pid
+  read -r O mode < "$K.mode"
+  xrandr --output "$O" --mode "$mode" --scale 1x1 --panning 0x0
+  sleep 1
+  while read -r id x y w h m s; do
+    [ "$m" = 1 ] && continue
+    wmctrl -ir "$id" -b remove,maximized_vert,maximized_horz 2>/dev/null || continue
+    wmctrl -ir "$id" -e "0,$x,$y,$w,$h" 2>/dev/null
+    [ "$s" = 1 ] && ! has "$id" STATE_HIDDEN && xdotool windowminimize "$id" 2>/dev/null
+  done < "$K.windows"
+  pid=$(cat "$K.pid" 2>/dev/null); rm -f "$K.windows" "$K.mode" "$K.pid"
+  [ -n "$pid" ] && kill -- "-$pid" 2>/dev/null   # last, because the watcher itself may be the one who asks
+}
+
+case ${1:-} in
+on) size=${2:-${PHONE_SCREEN_SIZE:-480x1040}}; [[ $size =~ ^[0-9]{3,4}x[0-9]{3,4}$ ]] || { echo "phone-screen on 480x1040"; exit 2; }
+    if [ ! -f "$K.mode" ]; then
+      mapfile -t all < <(out); [ ${#all[@]} = 1 ] || { echo "phone-screen needs exactly one screen in use, found ${#all[@]}"; exit 1; }
+      echo "${all[0]} $(xrandr --query | awk '/\*/ {print $1; exit}')" > "$K.mode"; : > "$K.windows"
+    fi
+    read -r O _ < "$K.mode"
+    if ! xrandr --output "$O" --scale-from "$size"; then back; exit 1; fi
+    sleep .5; for id in $(ids); do fit "$id"; done
+    if ! kill -0 "$(cat "$K.pid" 2>/dev/null)" 2>/dev/null; then setsid "$ME" watch >/dev/null 2>&1 9>&- & echo $! > "$K.pid"; fi;;
+off) [ -f "$K.mode" ] && back; exit 0;;
+gone) # x11vnc calls this when a viewer leaves and says how many are left
+    [ "${RFB_CLIENT_COUNT:-0}" -gt 0 ] && exit 0; [ -f "$K.mode" ] && back; exit 0;;
+status) if [ -f "$K.mode" ]; then echo on; else echo off; fi;;
+watch) # every window opened while the phone is looking is fitted too, and a phone that vanished is noticed
+    while :; do
+      read -r -t 15 _; r=$?
+      [ $r -gt 128 ] && { silent && break; continue; }
+      [ $r = 0 ] || break
+      sleep .3; exec 9>"$K.lock"; flock 9; [ -f "$K.mode" ] && for id in $(ids); do fit "$id"; done; exec 9>&-
+    done < <(exec timeout --foreground "$LIMIT" xprop -spy -root _NET_CLIENT_LIST)
+    exec "$ME" off;;
+*) sed -n '2,4p' "$0"; exit 2;;
+esac

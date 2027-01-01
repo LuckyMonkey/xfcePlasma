@@ -1,0 +1,7 @@
+FROM ubuntu:22.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+ xserver-xorg-core xserver-xorg-video-dummy x11vnc tigervnc-standalone-server xfwm4 xfce4-panel xfconf xfce4-settings libxfce4ui-utils \
+ dbus-x11 x11-utils x11-apps x11-xserver-utils xterm xdotool wmctrl imagemagick python3 python3-pil python3-numpy \
+ python3-gi gir1.2-gtk-3.0 adwaita-icon-theme fonts-dejavu-core procps \
+ && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends iproute2 && rm -rf /var/lib/apt/lists/*

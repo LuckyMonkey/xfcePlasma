@@ -1,0 +1,13 @@
+[Unit]
+Description=This desktop in a phone's shape, for the phone, over Tailscale only (port 5901)
+
+[Service]
+Environment=DISPLAY=:0
+# "-listen" with nothing behind it would mean every network: no Tailscale address, no start.
+ExecStart=/bin/sh -c 'ip=$$(tailscale ip -4) && [ -n "$$ip" ] || exit 1; \
+  exec /usr/bin/x11vnc -display "$$DISPLAY" -nopw -listen "$$ip" -no6 -allow 100. -rfbport 5901 -forever -shared -repeat \
+  -noxdamage -wait 10 -defer 10 -sb 86400 -ping 10 -xrandr newfbsize -ncache 0 \
+  -afteraccept "$$HOME/.local/bin/phone-screen on" -gone "$$HOME/.local/bin/phone-screen gone"'
+ExecStopPost=%h/.local/bin/phone-screen off
+Restart=on-failure
+RestartSec=5

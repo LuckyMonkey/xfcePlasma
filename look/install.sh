@@ -22,5 +22,7 @@ done
 if [ "${1:-}" = --panel ]; then
   sudo install -m644 "$B/libfrostpills.so" "$(dirname "$(find /usr/lib -path '*xfce4/panel/plugins/libtasklist.so' | head -1)")/"
   sudo install -m644 frost-pills.desktop /usr/share/xfce4/panel/plugins/frostpills.desktop
-  echo "Now: Panel > Add New Items > Window Pills"
+  sudo install -m644 "$B/libfrostbits.so" "$(dirname "$(find /usr/lib -path '*xfce4/panel/plugins/libtasklist.so' | head -1)")/"
+  sudo install -m644 frost-bits.desktop /usr/share/xfce4/panel/plugins/frostbits.desktop
+  echo "Now: Panel > Add New Items > Window Pills, and Frost Bits"
 fi

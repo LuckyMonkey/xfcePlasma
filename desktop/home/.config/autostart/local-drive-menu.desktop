@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Refresh local drive space in Whisker
+Comment=Keep the Whisker disk-space favorite current
+Exec=/bin/sh -c '@HOME@/.local/bin/update-local-drive-menu; while sleep 600; do @HOME@/.local/bin/update-local-drive-menu; done'
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
+Terminal=false

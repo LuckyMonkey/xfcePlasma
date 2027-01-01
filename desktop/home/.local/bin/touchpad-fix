@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Apply libinput touchpad settings to every touchpad-like X11 device.
+# This keeps tap-to-click and two-finger right click working without sudo.
+
+if ! command -v xinput >/dev/null 2>&1; then
+  exit 0
+fi
+
+device_ids="$(
+  xinput list --short 2>/dev/null | sed -n 's/.*id=\([0-9][0-9]*\).*/\1/p'
+)"
+
+for id in $device_ids; do
+  if ! xinput list-props "$id" 2>/dev/null | grep -q 'libinput Tapping Enabled'; then
+    continue
+  fi
+
+  xinput set-prop "$id" "libinput Tapping Enabled" 1 >/dev/null 2>&1 || true
+  xinput set-prop "$id" "libinput Tapping Button Mapping Enabled" 1 0 >/dev/null 2>&1 || true
+  xinput set-prop "$id" "libinput Click Method Enabled" 0 1 >/dev/null 2>&1 || true
+done

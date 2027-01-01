@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+sound="${1:-service-login}"
+
+case "${sound}" in
+  launcher) sound="message" ;;
+  switcher) sound="complete" ;;
+  wallpaper) sound="message" ;;
+  terminal) sound="bell" ;;
+esac
+
+file="/usr/share/sounds/freedesktop/stereo/${sound}.oga"
+
+sleep "${SOUND_DELAY:-2}"
+
+if [[ -f "${file}" ]] && command -v paplay >/dev/null 2>&1; then
+  exec paplay --volume=12000 "${file}"
+fi
+
+if [[ -f /usr/share/sounds/alsa/Front_Center.wav ]] && command -v aplay >/dev/null 2>&1; then
+  exec aplay -q /usr/share/sounds/alsa/Front_Center.wav
+fi

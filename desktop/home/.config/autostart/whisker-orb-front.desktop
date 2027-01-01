@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Whisker orb in front
+Comment=Keep the tall Whisker menu button in front of the bottom panel
+Exec=@HOME@/.local/bin/whisker-orb-front
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

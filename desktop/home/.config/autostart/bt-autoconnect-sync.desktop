@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Bluetooth auto-connect list
+Comment=Put every paired Bluetooth device on Blueman's auto-connect list
+Exec=sh -c 'sleep 8; @HOME@/.local/bin/bt-autoconnect-sync'
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

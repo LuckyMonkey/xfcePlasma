@@ -16,6 +16,11 @@ On a small or warm computer, skip the animated backgrounds and take the small pi
 window pills and matching notifications. They live in [`look/`](look/README.md), install by themselves, and have their
 own undo (`look/undo.sh`).
 
+## The whole desktop
+
+[`desktop/`](desktop/README.md) holds the settings, keys, themes and scripts of the laptop this runs on, and puts them back or
+onto another computer.
+
 ## Supported environment
 
 The current reference platform is Ubuntu 24.04.4 LTS with Xfce 4.18.3, an X11

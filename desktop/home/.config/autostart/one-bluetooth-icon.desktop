@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=One Bluetooth icon
+Comment=Frost Bits shows Bluetooth in the panel, so Blueman's own icon steps aside
+Exec=sh -c "sleep 12; pkill -u $USER -f '[b]in/blueman-tray'"
+OnlyShowIn=XFCE;

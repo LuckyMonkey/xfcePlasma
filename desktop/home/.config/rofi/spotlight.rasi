@@ -1,0 +1,11 @@
+/* Super+Space. The look: Frown's docs/LOOK.md, colours from primitives/prim_look. */
+* { font: "Noto Sans 11"; background-color: transparent; text-color: #f2f2f5; border: 0; margin: 0; padding: 0; spacing: 0; }
+window { location: center; anchor: north; y-offset: -180px; width: 560px; background-color: #141416f5; border: 1px; border-color: #3a3a42; border-radius: 18px; padding: 12px; }
+inputbar { children: [ prompt, entry ]; spacing: 12px; padding: 8px 12px; background-color: #24242a; border: 2px; border-color: #5ac8fa; border-radius: 999px; }
+prompt { text-color: #8e8e98; }
+entry { cursor: text; placeholder: "Open a program"; placeholder-color: #8e8e98; }
+listview { lines: 7; columns: 1; fixed-height: false; scrollbar: false; padding: 8px 0 0 0; spacing: 4px; }
+element { padding: 8px 12px; spacing: 12px; border-radius: 11px; children: [ element-icon, element-text ]; }
+element-icon { size: 20px; }
+element-text { vertical-align: 0.5; text-color: inherit; highlight: bold; }
+element selected { background-color: #5ac8fa; text-color: #111111; }

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+OUT_DIR="${HOME}/Pictures/generated-patterns"
+mkdir -p "${OUT_DIR}"
+
+stamp="$(date +%Y%m%d-%H%M%S)"
+mode="$(( RANDOM % 4 ))"
+out="${OUT_DIR}/pattern-${stamp}.png"
+
+case "${mode}" in
+  0)
+    convert -size 1600x900 xc:'#101116' \
+      -fill '#1b1d25' -draw 'rectangle 0,90 1600,128 rectangle 0,360 1600,398 rectangle 0,630 1600,668' \
+      -fill '#24322f' -draw 'rectangle 90,0 128,900 rectangle 360,0 398,900 rectangle 630,0 668,900 rectangle 1180,0 1218,900' \
+      -fill '#2e1e28' -draw 'rectangle 0,450 1600,462 rectangle 800,0 812,900' \
+      -fill '#141418' -draw 'rectangle 0,0 1600,36 rectangle 0,864 1600,900' \
+      "${out}"
+    ;;
+  1)
+    convert -size 1600x900 xc:'#0f1014' \
+      -fill '#2a1219' -draw 'rectangle 0,0 1600,70 rectangle 0,280 1600,350 rectangle 0,560 1600,630 rectangle 0,840 1600,900' \
+      -fill '#171923' -draw 'rectangle 0,140 1600,210 rectangle 0,420 1600,490 rectangle 0,700 1600,770' \
+      -fill '#2a1219' -draw 'rectangle 0,0 70,900 rectangle 280,0 350,900 rectangle 560,0 630,900 rectangle 840,0 910,900 rectangle 1120,0 1190,900 rectangle 1400,0 1470,900' \
+      -fill '#101116' -draw 'rectangle 0,430 1600,470 rectangle 780,0 820,900' \
+      "${out}"
+    ;;
+  2)
+    convert -size 1600x900 pattern:gray50 -resize 1600x900\! \
+      -fill '#141418' -colorize 88 \
+      -fill '#0b0c10' -draw 'rectangle 0,0 1600,24 rectangle 0,876 1600,900 rectangle 0,0 24,900 rectangle 1576,0 1600,900' \
+      -fill '#284a48' -draw 'circle 250,220 265,220 circle 510,350 525,350 circle 930,170 945,170 circle 1230,590 1245,590 circle 760,730 775,730' \
+      "${out}"
+    ;;
+  *)
+    convert -size 1600x900 xc:'#11151a' \
+      -fill '#0b0c10' -draw 'rectangle 0,0 1600,36 rectangle 0,864 1600,900 rectangle 0,0 36,900 rectangle 1564,0 1600,900' \
+      -fill '#263f3a' -draw 'rectangle 0,120 1600,190 rectangle 0,520 1600,590' \
+      -fill '#352130' -draw 'rectangle 190,0 260,900 rectangle 1000,0 1070,900' \
+      -fill '#191b22' -draw 'rectangle 0,340 1600,356 rectangle 520,0 536,900' \
+      "${out}"
+    ;;
+esac
+
+xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitor0/workspace0/last-image -s "${out}" 2>/dev/null || true
+xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitoreDP-1/workspace0/last-image -s "${out}" 2>/dev/null || true
+xfdesktop --reload >/dev/null 2>&1 || true
+SOUND_DELAY=0 "${HOME}/.local/bin/play-session-sound" wallpaper >/dev/null 2>&1 &
+
+find "${OUT_DIR}" -name 'pattern-*.png' -type f -printf '%T@ %p\n' |
+  sort -nr |
+  awk 'NR>24 {print $2}' |
+  xargs -r rm -f

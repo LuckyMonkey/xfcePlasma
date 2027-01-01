@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SOUND_DELAY=0 "${HOME}/.local/bin/play-session-sound" switcher >/dev/null 2>&1 &
+
+if command -v xfce4-popup-windowmenu >/dev/null 2>&1; then
+  exec xfce4-popup-windowmenu
+fi
+
+if command -v xfdesktop >/dev/null 2>&1; then
+  exec xfdesktop --menu
+fi
+
+exec xfce4-popup-applicationsmenu

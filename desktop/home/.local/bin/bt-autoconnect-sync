@@ -1,0 +1,10 @@
+#!/bin/sh
+# Every paired Bluetooth device goes on Blueman's auto-connect list (owner 2026-12-23): when Bluetooth turns on or
+# wakes from its sleep, Blueman reconnects them (and retries each minute). Runs at login from ~/.config/autostart.
+list=""
+for d in $( (bluetoothctl paired-devices 2>/dev/null || bluetoothctl devices Paired 2>/dev/null) | awk '$1 == "Device" {print $2}'); do
+  bluetoothctl trust "$d" >/dev/null 2>&1
+  p="/org/bluez/hci0/dev_$(echo "$d" | tr : _)"
+  list="$list${list:+, }('$p', '00000000-0000-0000-0000-000000000000')"
+done
+[ -n "$list" ] && gsettings set org.blueman.plugins.autoconnect services "[$list]"

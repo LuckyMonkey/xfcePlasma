@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Frostbyte Cold Mode: wake Bluetooth and connect the first paired device that answers.
+#   bluetooth-on            power on + auto-connect (headphones/speaker)
+#   bluetooth-on --manager  power on + open the Bluetooth manager to pair something new
+set -u
+note() { notify-send -i bluetooth "Bluetooth" "$1" 2>/dev/null || true; echo "$1"; }
+
+bluetoothctl power on >/dev/null || { note "Bluetooth controller did not power on"; exit 1; }
+
+if [ "${1:-}" = --manager ]; then exec blueman-manager; fi
+
+# already connected? done
+if bluetoothctl info 2>/dev/null | grep -q 'Connected: yes'; then
+  note "On. Already connected: $(bluetoothctl info | awk -F': ' '/Name:/{print $2; exit}')"; exit 0
+fi
+
+while read -r _ mac name; do
+  [ -n "$mac" ] || continue
+  if timeout 12 bluetoothctl connect "$mac" 2>/dev/null | grep -q 'Connection successful'; then
+    note "On. Connected to $name"; exit 0
+  fi
+done < <(bluetoothctl paired-devices)
+
+note "On, but nothing answered. Opening the manager."
+exec blueman-manager

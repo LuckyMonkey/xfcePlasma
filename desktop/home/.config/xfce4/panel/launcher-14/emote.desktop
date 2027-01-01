@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Emoji Picker
+Comment=Search and type emoji into the active app (rofimoji)
+Exec=@HOME@/.local/bin/rofimoji
+Icon=@HOME@/.local/share/icons/hicolor/scalable/apps/frost-smile.svg
+Terminal=false
+Categories=Utility;GTK;
+Path=
+StartupNotify=false

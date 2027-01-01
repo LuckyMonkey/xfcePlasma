@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SOUND_DELAY=0 "${HOME}/.local/bin/play-session-sound" launcher >/dev/null 2>&1 &
+
+if command -v xfce4-popup-whiskermenu >/dev/null 2>&1; then
+  exec xfce4-popup-whiskermenu
+fi
+
+if command -v xfce4-appfinder >/dev/null 2>&1; then
+  exec xfce4-appfinder
+fi
+
+exec xfce4-popup-applicationsmenu

@@ -1,0 +1,41 @@
+#!/bin/sh
+# Keep the Whisker "start orb" panel (the tall xfce4-panel dock, panel-1) stacked
+# in front of the main bottom panel (panel-0), so the button pokes up above it
+# like a start-menu orb. xfwm4 stacks docks in map order, which puts panel-0 on
+# top after every login or panel restart. Event driven: wakes only when the
+# window stacking changes. Started from ~/.config/autostart/whisker-orb-front.desktop.
+
+ORB_MIN_HEIGHT=50   # the orb panel is 62px tall, the main panel 45px
+
+orb_and_main() {
+    orb=; main=
+    for w in $(xdotool search --class xfce4-panel 2>/dev/null); do
+        h=$(xwininfo -id "$w" 2>/dev/null | awk '/Height:/{print $2}')
+        wd=$(xwininfo -id "$w" 2>/dev/null | awk '/Width:/{print $2}')
+        [ -z "$h" ] && continue
+        if [ "$h" -gt "$ORB_MIN_HEIGHT" ] && [ "$wd" -lt 200 ]; then orb=$w
+        elif [ "$wd" -gt 600 ]; then main=$w; fi
+    done
+}
+
+raise_if_needed() {
+    orb_and_main
+    [ -n "$orb" ] && [ -n "$main" ] || return 0
+    orbhex=$(printf '0x%x' "$orb"); mainhex=$(printf '0x%x' "$main")
+    # stacking list is bottom -> top; raise only when main sits above the orb
+    order=$(xprop -root _NET_CLIENT_LIST_STACKING | tr -d ',' | tr ' ' '\n' | grep -nxiE "$orbhex|$mainhex" | cut -d: -f2 | tr '\n' ' ')
+    case "$order" in
+        "$orbhex $mainhex "*) xdotool windowraise "$orb" ;;
+    esac
+}
+
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/whisker-orb-front.lock"
+flock -n 9 || exit 0
+
+while :; do
+    raise_if_needed
+    xprop -spy -root _NET_CLIENT_LIST_STACKING 2>/dev/null | while read -r _; do
+        raise_if_needed
+    done
+    sleep 2   # X restarted or xprop died: start watching again
+done

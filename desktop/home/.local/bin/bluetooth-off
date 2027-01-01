@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Frostbyte Cold Mode: disconnect everything and power the Bluetooth radio down.
+set -u
+while read -r _ mac _; do bluetoothctl disconnect "$mac" >/dev/null 2>&1; done < <(bluetoothctl paired-devices)
+bluetoothctl power off >/dev/null
+notify-send -i bluetooth "Bluetooth" "Off" 2>/dev/null || true
+echo "Bluetooth off"

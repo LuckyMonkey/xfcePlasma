@@ -1,0 +1,32 @@
+#!/bin/sh
+# The moving backgrounds' old keys, for the slideshow of stills (slideshow.sh).
+#   still-key next | prev | faster | slower | pause | settings        still-key --install | --remove   the six shortcuts
+set -eu
+X="xfconf-query -c xfce4-desktop"; S="xfconf-query -c xfce4-keyboard-shortcuts"; C="/commands/custom/<Primary><Alt><Shift>"
+say() { notify-send -t 2500 -i preferences-desktop-wallpaper "Wallpaper" "$1" 2>/dev/null || true; }
+keys="Right:next Left:prev Up:faster Down:slower F12:pause s:settings"
+case ${1:-} in
+--install) for k in $keys; do
+    old=$($S -p "$C${k%%:*}" 2>/dev/null || true)
+    case $old in ''|*still-key*) $S -p "$C${k%%:*}" -n -t string -s "$HOME/.local/bin/still-key ${k##*:}";; *) echo "left alone: Ctrl+Alt+Shift+${k%%:*} runs $old";; esac
+  done; exit 0;;
+--remove) for k in $keys; do case $($S -p "$C${k%%:*}" 2>/dev/null || true) in *still-key*) $S -p "$C${k%%:*}" -r;; esac; done; exit 0;;
+settings) exec xfdesktop-settings;;
+esac
+p="/backdrop/screen0/monitor$(xrandr --query | awk '/ connected/ {print $1; exit}')/workspace0"
+now=$($X -p "$p/last-image"); dir=$(dirname "$now")
+case ${1:-} in
+next|prev)
+  [ "$1" = next ] && order= || order=-r
+  new=$(ls $order "$dir" | grep -iE '\.(jpe?g|png)$' | awk -v n="$(basename "$now")" 'NR==1{first=$0} hit{print; done=1; exit} $0==n{hit=1} END{if(!done) print first}')
+  [ -n "$new" ] && $X -p "$p/last-image" -s "$dir/$new";;
+faster|slower)
+  t=$($X -p "$p/backdrop-cycle-timer" 2>/dev/null || echo 20); new=$t
+  if [ "$1" = faster ]; then for m in 1 5 10 20 60 180; do [ "$m" -lt "$t" ] && new=$m; done
+  else for m in 180 60 20 10 5 1; do [ "$m" -gt "$t" ] && new=$m; done; fi
+  $X -p "$p/backdrop-cycle-timer" -n -t uint -s "$new"; [ "$new" = 1 ] && say "A new picture every minute" || say "A new picture every $new minutes";;
+pause)
+  if [ "$($X -p "$p/backdrop-cycle-enable" 2>/dev/null)" = true ]; then $X -p "$p/backdrop-cycle-enable" -s false; say "This picture stays"
+  else $X -p "$p/backdrop-cycle-enable" -n -t bool -s true; say "The pictures change again"; fi;;
+*) sed -n '2,3p' "$0"; exit 2;;
+esac

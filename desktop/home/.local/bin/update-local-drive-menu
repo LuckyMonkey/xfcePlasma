@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+desktop="$HOME/.local/share/applications/local-drive-space.desktop"
+tmp="$desktop.tmp"
+avail_kib=$(df -Pk "$HOME" | awk 'NR==2 {print $4}')
+avail_gib=$((avail_kib / 1024 / 1024))
+used_pct=$(df -Pk "$HOME" | awk 'NR==2 {gsub(/%/, "", $5); print $5}')
+blocks=$((used_pct / 5))
+empty=$((20 - blocks))
+[ "$empty" -lt 0 ] && empty=0
+filled=
+i=0
+while [ "$i" -lt "$blocks" ]; do filled="${filled}█"; i=$((i + 1)); done
+tail=
+i=0
+while [ "$i" -lt "$empty" ]; do tail="${tail}░"; i=$((i + 1)); done
+
+if [ -f "$desktop" ]; then
+    new_name="Name=Local drive ${filled}${tail} ${avail_gib} GiB free"
+    LC_ALL=C sed "/^Name=/c\\${new_name}" "$desktop" > "$tmp"
+    mv "$tmp" "$desktop"
+fi

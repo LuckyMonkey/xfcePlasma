@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Startup Sound
+Exec=@HOME@/.local/bin/play-session-sound service-login
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true

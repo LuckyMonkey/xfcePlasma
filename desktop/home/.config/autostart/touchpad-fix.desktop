@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Touchpad Fix
+Comment=Apply tap-to-click and two-finger right click settings at login
+Exec=@HOME@/.local/bin/touchpad-fix
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true

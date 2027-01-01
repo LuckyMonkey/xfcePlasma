@@ -21,6 +21,6 @@ for p in $(xfconf-query -c xfce4-panel -lv | awk '$2 == "pulseaudio" {print $1}'
 done
 if [ "${1:-}" = --panel ]; then
   sudo install -m644 "$B/libfrostpills.so" "$(dirname "$(find /usr/lib -path '*xfce4/panel/plugins/libtasklist.so' | head -1)")/"
-  sudo install -m644 frost-pills.desktop /usr/share/xfce4/panel/plugins/
+  sudo install -m644 frost-pills.desktop /usr/share/xfce4/panel/plugins/frostpills.desktop
   echo "Now: Panel > Add New Items > Window Pills"
 fi

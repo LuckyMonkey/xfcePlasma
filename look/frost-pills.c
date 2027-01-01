@@ -165,6 +165,34 @@ app_of (WnckWindow *w)
   return g && *g ? g : wnck_window_get_name (w);
 }
 
+/* A panel gives a plugin only what it asks for, so every pill asks: as wide as its title, up to an equal share.
+ * When a share is too small for a few letters, the pills are icons only (the title is still the tooltip). */
+static void
+share_room (Bar *b)
+{
+  g_autoptr (GList) all = gtk_container_get_children (GTK_CONTAINER (b->row));
+  int n = 0;
+  for (GList *l = all; l; l = l->next)
+    n += gtk_widget_get_visible (l->data);
+  if (n == 0)
+    return;
+  GdkMonitor *m = gdk_display_get_primary_monitor (gdk_display_get_default ());
+  GdkRectangle g;
+  gdk_monitor_get_geometry (m ? m : gdk_display_get_monitor (gdk_display_get_default (), 0), &g);
+  int cap = MIN ((g.width * 66 / 100 / n - 56) / 8, 20);   /* 56: icon and padding, 8: a letter */
+  for (GList *l = all; l; l = l->next) {
+    GtkLabel *label = g_object_get_data (l->data, "label");
+    int want = MIN ((int) g_utf8_strlen (gtk_label_get_text (label), -1) + 1, cap);
+    gtk_widget_set_visible (GTK_WIDGET (label), cap >= 4);
+    if (cap < 4)
+      continue;
+    if (gtk_label_get_width_chars (label) != want) {
+      gtk_label_set_width_chars (label, want);
+      gtk_label_set_max_width_chars (label, want);
+    }
+  }
+}
+
 static gboolean
 wanted (Bar *b, WnckWindow *w)
 {
@@ -189,6 +217,7 @@ refresh (Bar *b, WnckWindow *w)
   set_class (pill, "away", wnck_window_is_minimized (w));
   set_class (pill, "calls", wnck_window_or_transient_needs_attention (w) && !wnck_window_is_active (w));
   gtk_widget_set_visible (pill, wanted (b, w));
+  share_room (b);
 }
 
 static void
@@ -328,7 +357,6 @@ add (Bar *b, WnckWindow *w)
   g_autofree char *colour = g_strdup_printf ("c%d", colour_for (b, app, wnck_window_get_icon (w)));
   set_icon (w, image);
   gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_END);
-  gtk_label_set_max_width_chars (GTK_LABEL (label), 20);
   gtk_label_set_xalign (GTK_LABEL (label), 0);
   gtk_box_pack_start (GTK_BOX (in), image, FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (in), label, TRUE, TRUE, 0);
@@ -383,6 +411,7 @@ on_closed (WnckScreen *s, WnckWindow *w, Bar *b)
   g_hash_table_remove (b->pills, w);
   if (pill)
     gtk_widget_destroy (pill);
+  share_room (b);
 }
 
 static void

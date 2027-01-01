@@ -12,6 +12,8 @@ Small pieces of the desktop that work alone, for machines that should stay cool.
 `make -C look && look/install.sh` (add `--panel` for the pills). `primitives/` are copies from the Frown browser, where
 the shapes, colours and movement are kept; change them there, copy them here, and renew `primitives.sha256`.
 
+The rules behind the look (what a pill is for, which grey, how things come and go) are in Frown's `docs/LOOK.md`.
+
 ## If the desktop will not start
 
 `rollback.sh` copies saved settings back and sets the window pills aside. It needs only what a startup rescue prompt has.

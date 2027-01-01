@@ -1,4 +1,4 @@
-/* Notifications in Frown's look: the same near-black glass, rim and sizes as primitives/prim_ghost. */
+/* Notifications in Frown's look: the glass, rim and sizes of primitives/prim_ghost, the colours of prim_look (docs/LOOK.md in Frown). */
 #XfceNotifyWindow {
   background-color: rgba(10, 10, 12, 0.90);
   background-image: linear-gradient(to bottom, rgba(255,255,255,0.10), rgba(255,255,255,0.02) 45%, rgba(0,0,0,0));
@@ -7,14 +7,14 @@
   padding: 12px 16px;
 }
 #XfceNotifyWindow:hover { background-color: rgba(28, 28, 32, 0.96); }
-#XfceNotifyWindow label, #XfceNotifyWindow image { color: #ededf0; }
+#XfceNotifyWindow label, #XfceNotifyWindow image { color: #f2f2f5; }
 #XfceNotifyWindow label#summary { font-weight: 600; font-size: 1.05em; }
-#XfceNotifyWindow label#body { color: #c9c9cf; }
+#XfceNotifyWindow label#body { color: #b8b8c0; }
 #XfceNotifyWindow button {
-  background: #0c0c0e; color: #ededf0; border: 1px solid rgba(255,255,255,0.18);
+  background: #0c0c0e; color: #f2f2f5; border: 1px solid rgba(255,255,255,0.18);
   border-radius: 15px; min-height: 28px; padding: 0 14px; box-shadow: none; text-shadow: none;
 }
 #XfceNotifyWindow button:hover { background: #24242a; }
 #XfceNotifyWindow button:focus { border-color: #ffffff; }
-#XfceNotifyWindow progressbar trough { background: #08080a; border: 1px solid #4c4c54; border-radius: 0; min-height: 8px; }
+#XfceNotifyWindow progressbar trough { background: #0c0c0e; border: 1px solid #3a3a42; border-radius: 0; min-height: 8px; }
 #XfceNotifyWindow progressbar progress { background: #dddddd; border: none; border-radius: 0; min-height: 6px; }

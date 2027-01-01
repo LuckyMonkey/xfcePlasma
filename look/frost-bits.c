@@ -2,14 +2,15 @@
  *
  * Bluetooth  click: on or off. Turning it on looks for your own paired devices and connects to the first that answers,
  *            never to a strange one. Right click: the manager, for pairing something new.
+ *            Headphones that change the volume with their own buttons press no key here, so their change is shown from here.
  * Walk       either click: a small menu. Walk mode on or off (a systemd user unit), the Wi-Fi you are on as a QR code
  *            for your phone, and find Wi-Fi now. Never a switch by itself:
  *            it keeps the laptop awake, so a stray click must not start it.
  * Battery    filled as far as it is charged, with the number inside. A bolt beside it: on the cable. Click: power settings.
  *
  * Nothing here polls: BlueZ, systemd and UPower say when something changes. Settings, all optional, in
- * ~/.config/frost-bits.ini:   [walk] unit=... find=... qr=...   (without a unit there is no
- * walking figure; qr is look/wifi-qr --cells)
+ * ~/.config/frost-bits.ini:   [walk] unit=... find=... qr=...   (without a unit there is no walking figure; qr is look/wifi-qr --cells)
+ *                              [sound] toast=...              (run as: toast volume 42)
  * Built as an Xfce panel plugin, or with -DFROST_BITS_WINDOW as a plain window to try it in. */
 #include <gtk/gtk.h>
 #include <math.h>
@@ -33,11 +34,12 @@ typedef struct {
   GDBusConnection *user;
   GDBusProxy *power;
   GCancellable *stop;
-  char *unit, *unit_path, *find, *qr;
+  char *unit, *unit_path, *find, *qr, *toast;
   GQueue *to_try;              /* paired devices not asked yet, after a click */
   guint seek_timer;
   GDBusProxy *trying;          /* the device being asked right now */
-  gboolean powered, connected, seeking, leaving, walking, charging, asking;      /* leaving: told to go off, not off yet */
+  gboolean powered, connected, seeking, leaving, walking, charging, asking;
+  int loud;                    /* the headphones' volume as last seen, in percent; -1: none yet */      /* leaving: told to go off, not off yet */
   double level;
 } Bits;
 
@@ -327,6 +329,25 @@ on_blue (GtkButton *w, gpointer data)
                      g_variant_new ("(ssv)", "org.bluez.Adapter1", "Powered", g_variant_new_boolean (on)), 0, 8000, b->stop, on_powered, b);
 }
 
+/* Headphones and computer share one volume. Theirs arrives as a changed property of the sound link, in 127 steps. */
+static void
+on_bluez_changed (GDBusObjectManagerClient *m, GDBusObjectProxy *o, GDBusProxy *p, GVariant *changed, const char *const *gone, gpointer data)
+{
+  Bits *b = data;
+  guint16 v;
+  (void) m; (void) o; (void) gone;
+  if (!g_str_equal (g_dbus_proxy_get_interface_name (p), "org.bluez.MediaTransport1") || !g_variant_lookup (changed, "Volume", "q", &v)) {
+    blue_look (b);
+    return;
+  }
+  int now = (MIN (v, 127) * 100 + 63) / 127;
+  if (now != b->loud && b->toast) {
+    g_autofree char *c = g_strdup_printf ("%s volume %d", b->toast, now);
+    run (c);
+  }
+  b->loud = now;
+}
+
 static void
 on_bluez (GObject *o, GAsyncResult *r, gpointer data)
 {
@@ -340,7 +361,7 @@ on_bluez (GObject *o, GAsyncResult *r, gpointer data)
     return;
   }
   b->bluez = m;
-  g_signal_connect_swapped (m, "interface-proxy-properties-changed", G_CALLBACK (blue_look), b);
+  g_signal_connect (m, "interface-proxy-properties-changed", G_CALLBACK (on_bluez_changed), b);
   g_signal_connect_swapped (m, "object-added", G_CALLBACK (blue_look), b);
   g_signal_connect_swapped (m, "object-removed", G_CALLBACK (blue_look), b);
   blue_look (b);
@@ -661,7 +682,7 @@ bits_free (gpointer data)
   g_clear_object (&b->user);
   g_clear_object (&b->stop);
   g_queue_free_full (b->to_try, g_object_unref);
-  g_free (b->unit); g_free (b->unit_path); g_free (b->find); g_free (b->qr);
+  g_free (b->unit); g_free (b->unit_path); g_free (b->find); g_free (b->qr); g_free (b->toast);
   g_free (b);
 }
 
@@ -682,6 +703,7 @@ bits_new (void)
 
   gtk_css_provider_load_from_data (p, css, -1, NULL);
   gtk_style_context_add_provider_for_screen (gdk_screen_get_default (), GTK_STYLE_PROVIDER (p), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+  b->loud = -1;
   b->stop = g_cancellable_new ();
   b->to_try = g_queue_new ();
   b->box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
@@ -710,6 +732,7 @@ bits_new (void)
     b->unit = g_key_file_get_string (k, "walk", "unit", NULL);
     b->find = g_key_file_get_string (k, "walk", "find", NULL);
     b->qr = g_key_file_get_string (k, "walk", "qr", NULL);
+    b->toast = g_key_file_get_string (k, "sound", "toast", NULL);
   }
   if (b->unit)
     g_bus_get (G_BUS_TYPE_SESSION, b->stop, on_user_bus, b);

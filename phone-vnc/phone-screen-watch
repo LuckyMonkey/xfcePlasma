@@ -1,0 +1,33 @@
+#!/bin/bash
+# The laptop's picture has the phone's shape only while the phone is connected to the screen sharing (port 5900) AND is the one in use.
+# A touch on the laptop's own keyboard, touchpad or mouse puts the normal screen back at once. Using the phone again brings the shape back.
+# No root. It sees which device was used, never which key: taps from the phone arrive through X's "XTEST" devices, hands on the laptop do not.
+export PHONE_SCREEN_PORT=5900 DISPLAY=${DISPLAY:-:0}
+S=${PHONE_SCREEN:-$HOME/.local/bin/phone-screen} NAME=${PHONE_NAME:-my-phone} REST=${REST:-3}
+find_phone() { tailscale status 2>/dev/null | awk -v n="$NAME" '$2 == n && $4 == "iOS" {print $1; exit}'; }
+here() { [ -n "$PHONE" ] && ss -Htn state established "sport = :5900 and dst = $PHONE" 2>/dev/null | grep -q .; }
+narrow() { [ $shape = phone ] || { "$S" on && shape=phone; }; }
+normal() { [ $shape = laptop ] || { "$S" off; shape=laptop; }; }
+listen() { # only "which device", only raw events; the key numbers are thrown away here
+  exec 8< <(exec stdbuf -oL xinput test-xi2 --root 2>/dev/null | grep --line-buffered -oE '^EVENT type [0-9]+|^ +device: [0-9]+ \([0-9]+\)'); ears=1
+  xtest=" $(xinput list 2>/dev/null | grep XTEST | grep -oE 'id=[0-9]+' | cut -d= -f2 | tr '\n' ' ')"; }
+deaf() { [ $ears = 1 ] && { exec 8<&-; pkill -P $$ -f 'xinput test-xi2' ; ears=0; }; }
+trap 'normal; exit 0' TERM INT
+"$HOME/.local/bin/vnc-tailscale-only"; PHONE=${PHONE:-$(find_phone)}
+shape=laptop ears=0 raw=0 away=0 hands=-999 seen=-1 n=0
+while :; do
+  if [ $SECONDS != $seen ]; then
+    seen=$SECONDS
+    if here; then away=0; [ $ears = 1 ] || { listen; hands=-999; narrow; }
+    elif [ $ears = 1 ]; then away=$((away + 1)); [ $away -ge 3 ] && { deaf; normal; }     # three seconds: a phone that reconnects keeps its shape
+    fi
+    n=$((n + 1)); [ -z "$PHONE" ] && [ $((n % 60)) = 0 ] && PHONE=$(find_phone)
+  fi
+  if [ $ears = 0 ]; then sleep 1; continue; fi
+  read -r -t 1 -u 8 a b c d; r=$?
+  if [ $r -gt 128 ]; then continue; elif [ $r != 0 ]; then exec 8<&-; listen; sleep 1; continue; fi
+  if [ "$a" = EVENT ]; then case $c in 13|14|15|16|17|22|23|24) raw=1;; *) raw=0;; esac; continue; fi
+  [ $raw = 1 ] || continue; raw=0; src=${c//[()]/}
+  if [[ $xtest == *" $src "* ]]; then [ $((SECONDS - hands)) -ge $REST ] && narrow
+  else hands=$SECONDS; normal; fi
+done

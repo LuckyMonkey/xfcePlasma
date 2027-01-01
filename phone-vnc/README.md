@@ -1,5 +1,12 @@
 # The desktop on a phone, over VNC
 
+> **In use since 1 January 2027, in a simpler form.** There is one address, port 5900, and no second server. `phone-screen-watch` (a user
+> service, `phone-screen-watch.service`) sees when the phone connects and gives the picture its shape. A touch on the laptop's own keyboard,
+> touchpad or mouse puts the normal screen back at once; using the phone again brings the shape back. It looks only at which device was used,
+> never at which key. Set the phone's Tailscale name with `PHONE_NAME`. Switch off: `systemctl --user disable --now phone-screen-watch`.
+> What follows describes the first form, with a server of its own on port 5901.
+
+
 An ordinary VNC viewer on a phone gets an upright screen, and windows show up when they are tapped in the task list.
 
 | File | What it does |

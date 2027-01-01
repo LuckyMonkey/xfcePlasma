@@ -1,0 +1,12 @@
+[Unit]
+Description=The laptop's picture takes the phone's shape while the phone looks at it (port 5900)
+
+[Service]
+Environment=DISPLAY=:0
+ExecStart=%h/.local/bin/phone-screen-watch
+ExecStopPost=%h/.local/bin/phone-screen off
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

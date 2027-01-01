@@ -29,11 +29,11 @@ fit() {
   wmctrl -ir "$1" -b add,maximized_vert,maximized_horz
 }
 out() { xrandr --query | awk '/ connected/ && /[0-9]x[0-9]+\+/ {print $1}'; }
-# True when viewers are connected but none has answered for a minute: locked, out of reach or switched off.
-# It needs x11vnc -ping, so that there is always something to answer.
+# True when viewers are connected but none has answered what was sent to it for a minute: locked, out of reach or switched off.
+# A quiet screen sends nothing, so silence alone proves nothing: there must be something unanswered.
 silent() {
-  ss -Htin state established "sport = :${PHONE_SCREEN_PORT:-5901}" 2>/dev/null |
-    awk 'match($0, /lastack:[0-9]+/) {n++; if (substr($0, RSTART + 8, RLENGTH - 8) + 0 < 60000) ok = 1} END {exit !(n && !ok)}'
+  ss -Htin state established "sport = :${PHONE_SCREEN_PORT:-5900}" 2>/dev/null |
+    awk 'match($0, /lastack:[0-9]+/) {n++; old = substr($0, RSTART + 8, RLENGTH - 8) + 0 >= 60000; if (!(old && /unacked:[1-9]/)) ok = 1} END {exit !(n && !ok)}'
 }
 
 back() {
